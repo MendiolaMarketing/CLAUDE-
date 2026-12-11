@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Open House Itard y Seguin</title>
+<style>
+@font-face{font-family:Poppins;font-weight:500;font-style:normal;src:url(../montessori-textos/fonts/poppins-500-normal.woff2)}
+@font-face{font-family:Poppins;font-weight:600;font-style:normal;src:url(../montessori-textos/fonts/poppins-600-normal.woff2)}
+@font-face{font-family:Poppins;font-weight:700;font-style:normal;src:url(../montessori-textos/fonts/poppins-700-normal.woff2)}
+@font-face{font-family:Poppins;font-weight:700;font-style:italic;src:url(../montessori-textos/fonts/poppins-700-italic.woff2)}
+html,body{margin:0;width:1080px;height:1920px;overflow:hidden;background:transparent;font-family:Poppins}
+#stage{position:absolute;inset:0}
+.block{position:absolute;left:88px;bottom:470px;width:904px}
+.dashes{display:flex;gap:16px;margin:0 0 26px 6px;height:14px}
+.dash{height:14px;width:66px;border-radius:7px}
+.line{display:block;width:max-content;margin-top:12px;padding:6px 34px 12px;border-radius:30px;
+  font-weight:700;line-height:1.12;letter-spacing:-0.01em;color:#fff;white-space:nowrap}
+.line>span{display:inline-block}
+.kw{font-style:italic}
+.decor{position:absolute;left:0;top:0;overflow:visible}
+/* cierre */
+#logo{position:absolute;left:50%;top:250px;width:440px;margin-left:-220px;color:#FFF6EC}
+#logo svg{display:block;width:100%;height:auto}
+.card{position:absolute;left:88px;right:88px;bottom:420px;background:#FFF6EC;border-radius:48px;
+  padding:38px 48px 42px;text-align:center;color:#570861}
+.card .dashes{justify-content:center;margin:0 0 20px}
+.card .t{font-weight:700;font-size:76px;white-space:nowrap;line-height:1.1;letter-spacing:-0.01em}
+.card .t .kw{color:#DD6F4D}
+.card .s{font-weight:600;font-size:38px;line-height:1.3;margin-top:6px}
+.card .loc{font-weight:500;font-size:38px;color:#702D74;margin-top:4px;display:flex;align-items:center;justify-content:center;gap:10px}
+.card .loc b{font-weight:700;color:#570861}
+.card .date{display:inline-flex;align-items:center;gap:14px;margin-top:20px;padding:12px 30px;border-radius:32px;
+  background:rgba(87,8,97,0.08);font-size:40px;font-weight:500;white-space:nowrap}
+.card .date b{font-weight:700}
+.card .btn{display:inline-flex;align-items:center;gap:18px;margin-top:22px;background:#570861;color:#fff;border-radius:48px;
+  padding:18px 64px 20px;font-weight:700;font-size:50px;white-space:nowrap}
+.card .item{opacity:0}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script>
+// Video: Secuencia 01.mp4, 1080×1920, 23.976 fps, 25.73 s.
+// Cortes de toma: 5.09 · 6.84 · 8.26 · 10.14 · 12.64 · 14.56 · 17.06 · 18.98
+const FPS = 24000/1001, FRAMES = 617;
+const C = { morado:'#570861', lila:'#6C1B78', naranja:'#DD6F4D', verde:'#6EB198', azul:'#4482BB', rey:'#17629E',
+  crema:'#FFF6EC', terracota:'#D75A3B', durazno:'#FF9F7E', menta:'#B6EBD3', suave:'#702D74' };
+
+// Cada sección rota el color de bloque (morado → terracota → azul) y el cierre va en crema.
+// Las frases entran justo después de cada corte y salen justo antes del siguiente.
+const SECTIONS = [
+  { name:'Inicio', bg:C.morado, accent:C.durazno, dashes:[C.azul,C.verde,C.naranja], beats:[
+    { in:0.25, out:5.04, lines:[['Sus primeros pasos'],['lo llevan hacia todo'],['lo que quiere ',['descubrir','kw']]], decor:'pasos' },
+  ]},
+  { name:'Desarrollo', bg:C.terracota, accent:C.morado, dashes:[C.crema,C.verde,C.azul], beats:[
+    { in:5.16, out:6.79, lines:[['Acercarse a'],['un ',['material','kw'],',']] },
+    { in:6.91, out:8.21, lines:[['agacharse'],['para tomarlo,']] },
+    { in:8.33, out:10.09, lines:[['llevarlo y'],[['trabajarlo','kw'],':']] },
+    { in:10.21, out:12.59, lines:[['en Montessori, la'],[['autonomía','kw']],['es parte del desarrollo.']] },
+  ]},
+  { name:'Escuela', bg:C.rey, accent:C.menta, dashes:[C.verde,C.naranja,C.crema], beats:[
+    { in:12.71, out:14.51, lines:[['En maternal de'],[['Itard y Seguin','kw'],',']] },
+    { in:14.63, out:17.01, lines:[['encuentra un ambiente'],[['a su escala','kw']]], decor:'torre' },
+    { in:17.13, out:18.93, lines:[['y guías que acompañan'],['su ',['exploración','kw'],'.']], decor:'globo' },
+  ]},
+];
+const CLOSE = 19.08;
+
+// ---------- utilidades ----------
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+function bez(x1,y1,x2,y2){
+  const cx=3*x1,bx=3*(x2-x1)-cx,ax=1-cx-bx, cy=3*y1,by=3*(y2-y1)-cy,ay=1-cy-by;
+  const X=t=>((ax*t+bx)*t+cx)*t, Y=t=>((ay*t+by)*t+cy)*t, dX=t=>(3*ax*t+2*bx)*t+cx;
+  return x=>{ if(x<=0)return 0; if(x>=1)return 1; let t=x; for(let i=0;i<8;i++){t-=(X(t)-x)/dX(t);} return Y(clamp(t)); };
+}
+const ease=bez(0.22,1,0.36,1);
+const prog=(t,start,dur)=>ease(clamp((t-start)/dur));
+const mix=(a,b,t)=>a+(b-a)*t;
+function mixHex(a,b,t){
+  const p=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+  const A=p(a),B=p(b); return 'rgb('+A.map((v,i)=>Math.round(mix(v,B[i],t))).join(',')+')';
+}
+const NS='http://www.w3.org/2000/svg';
+const el=(tag,attrs={},parent)=>{const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);parent&&parent.appendChild(e);return e;};
+const div=(cls,parent,html)=>{const d=document.createElement('div');if(cls)d.className=cls;if(html!=null)d.innerHTML=html;parent&&parent.appendChild(d);return d;};
+
+// ---------- elementos Montessori (f = cuadros a 30 fps desde que entra la frase) ----------
+const DECOR = {
+  pasos:{ // huellitas que caminan junto al texto
+    build(svg,r){
+      const steps=[], ang=90;   // fila de huellas caminando hacia la derecha, a la altura de los guiones
+      for(let k=0;k<5;k++){
+        const left=k%2===0, side=left?-1:1;
+        const x=380+k*62, y=r.top+2+side*11;
+        const g=el('g',{},svg);
+        const foot=el('g',{transform:`rotate(${ang}) scale(${left?-1:1},1)`},g);
+        el('path',{d:'M2,-24 C14,-24 17,-6 14,10 C11,26 6,34 -1,34 C-11,34 -14,22 -13,8 C-12,-8 -10,-24 2,-24Z',fill:C.crema},foot);
+        [[-8,-34,6.4],[2,-38,5.4],[10,-36,4.6],[16,-31,3.9],[19,-24,3.3]].forEach(([cx,cy,rr])=>el('circle',{cx,cy,r:rr,fill:C.crema},foot));
+        steps.push({g,x,y});
+      }
+      return {steps};
+    },
+    draw(d,f){ d.steps.forEach((s,k)=>{ const t=prog(f,10+k*5,7);
+      s.g.setAttribute('transform',`translate(${s.x},${s.y+mix(10,0,t)}) scale(${mix(0.6,1,t)*0.75})`); s.g.setAttribute('opacity',(t*0.92).toFixed(3)); }); }
+  },
+  torre:{ // torre rosa: cubos graduados que se apilan
+    build(svg,r){
+      const sizes=[92,78,64,50,36,24], cols=[C.crema,C.durazno,C.crema,C.durazno,C.crema,C.durazno];
+      let y=r.top-28; const cubes=[];
+      sizes.forEach((s,k)=>{ y-=s; const g=el('g',{},svg);
+        el('rect',{x:-s/2,y:0,width:s,height:s,rx:Math.max(5,s*0.12),fill:cols[k]},g); cubes.push({g,x:880,y}); y-=4; });
+      return {cubes};
+    },
+    draw(d,f){ d.cubes.forEach((c,k)=>{ const t=prog(f,6+k*3,8);
+      c.g.setAttribute('transform',`translate(${c.x},${c.y+mix(-60,0,t)})`); c.g.setAttribute('opacity',t.toFixed(3)); }); }
+  },
+  globo:{ // globo terráqueo Montessori que gira despacio + destellos
+    build(svg,r){
+      const cx=850, cy=r.top-150, R=88;
+      const root=el('g',{},svg), defs=el('defs',{},svg);
+      const clip=el('clipPath',{id:'gclip'},defs); el('circle',{cx:0,cy:0,r:R},clip);
+      el('path',{d:`M${-R-16},14 A${R+16},${R+16} 0 0 0 ${R*0.55},${R+6}`,fill:'none',stroke:C.crema,'stroke-width':8,'stroke-linecap':'round',transform:'rotate(-20)'},root);
+      el('rect',{x:-12,y:R+18,width:24,height:26,rx:6,fill:C.crema},root);
+      el('rect',{x:-56,y:R+40,width:112,height:18,rx:9,fill:C.crema},root);
+      el('circle',{cx:0,cy:0,r:R,fill:C.azul,stroke:C.crema,'stroke-width':7},root);
+      const land=el('g',{'clip-path':'url(#gclip)'},root), conts=[];
+      const shapes=['M0,-40 C22,-46 36,-30 30,-10 C26,4 34,18 22,34 C12,46 -4,38 -6,22 C-8,8 -22,0 -18,-18 C-15,-32 -8,-37 0,-40Z',
+        'M0,-24 C14,-26 20,-12 14,0 C10,10 2,14 -6,8 C-14,2 -12,-20 0,-24Z','M0,-14 C10,-14 14,-4 8,4 C2,10 -8,8 -10,0 C-11,-8 -6,-14 0,-14Z'];
+      [[0,-18,0],[60,40,2],[110,-30,1],[180,22,0],[240,-40,2],[290,30,1]].forEach(([lon,lat,s])=>conts.push({p:el('path',{d:shapes[s],fill:C.crema},land),lon,lat}));
+      const sparks=[[-R-50,-R+10,1.7],[R+34,-R-24,1.3],[R+60,16,1]].map(([x,y,s])=>{ const g=el('g',{},root);
+        el('path',{d:'M0,-18 C2,-4 4,-2 18,0 C4,2 2,4 0,18 C-2,4 -4,2 -18,0 C-4,-2 -2,-4 0,-18Z',fill:C.menta},g); return {g,x,y,s}; });
+      return {root,cx,cy,R,conts,sparks};
+    },
+    draw(d,f){
+      const t=prog(f,6,9);
+      d.root.setAttribute('transform',`translate(${d.cx},${d.cy+mix(30,0,t)}) scale(${mix(0.85,1,t)})`); d.root.setAttribute('opacity',t.toFixed(3));
+      d.conts.forEach(c=>{ const a=((c.lon+f*1.6)%360)*Math.PI/180, front=Math.cos(a);
+        c.p.setAttribute('transform',`translate(${Math.sin(a)*d.R*0.9},${c.lat}) scale(${Math.max(0.05,front)},1)`); c.p.setAttribute('opacity',front>0?0.95:0); });
+      d.sparks.forEach((s,k)=>{ const tk=prog(f,14+k*4,8), tw=1+0.12*Math.sin((f+k*11)/5);
+        s.g.setAttribute('transform',`translate(${s.x},${s.y}) scale(${s.s*tk*tw}) rotate(${(1-tk)*-45})`); s.g.setAttribute('opacity',tk.toFixed(3)); });
+    }
+  }
+};
+
+// ---------- construcción ----------
+const BEATS=[]; let CL;
+function build(){
+  const stage=document.getElementById('stage');
+  for(const sec of SECTIONS) sec.beats.forEach((b,bi)=>{
+    const block=div('block',stage);
+    const dashes=div('dashes',block);
+    const dashEls=sec.dashes.map(c=>{const d=div('dash',dashes);d.style.background=c;return d;});
+    const lineEls=[], kwEls=[];
+    for(const parts of b.lines){
+      const ln=div('line',block); ln.style.background=sec.bg;
+      const inner=document.createElement('span');
+      for(const p of parts){ const s=document.createElement('span');
+        if(Array.isArray(p)){s.textContent=p[0];s.className=p[1];kwEls.push(s);} else s.textContent=p; inner.appendChild(s); }
+      ln.appendChild(inner); lineEls.push({ln,inner});
+    }
+    // tamaño: 74px, se reduce si alguna línea no cabe en 904px
+    let size=74; const fit=()=>lineEls.forEach(({ln})=>ln.style.fontSize=size+'px'); fit();
+    while(size>56 && Math.max(...lineEls.map(({ln})=>ln.offsetWidth))>904){size-=2;fit();}
+    let decor=null;
+    if(b.decor){ const svg=el('svg',{width:1080,height:1920,class:'decor'}); stage.appendChild(svg);
+      decor={svg,kind:b.decor,d:DECOR[b.decor].build(svg,block.getBoundingClientRect())}; }
+    BEATS.push({...b,sec,first:bi===0,block,dashEls,lineEls,kwEls,decor});
+  });
+  // cierre: logo en una tinta crema sobre el cielo + tarjeta crema con los datos
+  const logo=div('',stage); logo.id='logo';
+  logo.innerHTML=window.LOGO_SVG.replace(/<style>.*?<\/style>/s,'').replace('<svg ','<svg fill="currentColor" ');
+  const card=div('card',stage);
+  const cd=div('dashes item',card); [C.azul,C.verde,C.naranja].forEach(c=>{const d=div('dash',cd);d.style.background=c;});
+  const pin=`<svg width="30" height="38" viewBox="0 0 30 38"><path d="M15 1C7.3 1 1 7.1 1 14.7 1 25 15 37 15 37s14-12 14-22.3C29 7.1 22.7 1 15 1Z" fill="#DD6F4D"/><circle cx="15" cy="14.5" r="5.2" fill="#FFF6EC"/></svg>`;
+  const cal=`<svg width="40" height="40" viewBox="0 0 40 40"><rect x="3" y="6" width="34" height="31" rx="8" fill="none" stroke="#570861" stroke-width="3.5"/><path d="M3 16h34M12 2v8M28 2v8" stroke="#570861" stroke-width="3.5" stroke-linecap="round"/></svg>`;
+  const items=[cd,
+    div('t item',card,'Ven al <span class="kw">Open House</span>'),
+    div('s item',card,'de Montessori Itard y Seguin'),
+    div('loc item',card,`${pin}<span>en <b>Milenio III</b></span>`),
+    div('item',card,`<div class="date">${cal}<span><b>28 de enero 2027</b> · 5:00 a 6:30 p.m.</span></div>`),
+    div('item',card,`<div class="btn">Regístrate<svg width="34" height="34" viewBox="0 0 34 34"><path d="M8 17h18M18 9l8 8-8 8" fill="none" stroke="#B6EBD3" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`)];
+  CL={logo,card,items,btn:card.querySelector('.btn'),dashEls:[...cd.children]};
+}
+
+// ---------- cuadro ----------
+function draw(t){
+  for(const B of BEATS){
+    const on=t>=B.in-0.01 && t<=B.out+0.01;
+    B.block.style.display=on?'block':'none'; if(B.decor) B.decor.svg.style.display=on?'block':'none';
+    if(!on) continue;
+    const lt=t-B.in, out=1-prog(t,B.out-0.22,0.22);     // salida: fade 0.22 s
+    B.block.style.opacity=out; B.block.style.transform=`translateY(${mix(-10,0,out)}px)`;
+    // guiones: crecen al inicio de cada sección; en las siguientes frases ya están puestos
+    B.dashEls.forEach((d,k)=>{ const p=B.first?prog(lt,0.06+k*0.08,0.25):1; d.style.width=(66*p)+'px'; });
+    B.lineEls.forEach(({ln,inner},k)=>{
+      const p=prog(lt,k*0.09,0.34), pi=prog(lt,k*0.09+0.06,0.3);
+      ln.style.clipPath=`inset(0 ${(1-p)*100}% 0 0 round 30px)`;
+      ln.style.transform=`translateY(${mix(24,0,p)}px)`; ln.style.opacity=clamp(p*3);
+      inner.style.transform=`translateY(${mix(22,0,pi)}px)`; inner.style.opacity=pi;
+    });
+    const pk=prog(lt,0.38,0.28); B.kwEls.forEach(k=>k.style.color=mixHex('#FFFFFF',B.sec.accent,pk));
+    if(B.decor){ DECOR[B.decor.kind].draw(B.decor.d,lt*30);
+      B.decor.svg.style.opacity=out; B.decor.svg.style.transform=`translateY(${Math.sin(lt*2.5)*4*prog(lt,0.7,0.5)}px)`; }
+  }
+  // cierre
+  const ct=t-CLOSE, show=ct>=0;
+  CL.logo.style.display=CL.card.style.display=show?'block':'none';
+  if(!show) return;
+  const pl=prog(ct,0,0.8);
+  CL.logo.style.opacity=pl; CL.logo.style.transform=`translateY(${mix(24,0,pl)}px) scale(${mix(0.94,1,pl)})`;
+  const pc=prog(ct,0.25,0.55);
+  CL.card.style.opacity=clamp(pc*2); CL.card.style.transform=`translateY(${mix(140,0,pc)}px)`;
+  CL.dashEls.forEach((d,k)=>d.style.width=(66*prog(ct,0.55+k*0.08,0.25))+'px');
+  CL.items.forEach((it,k)=>{ const p=prog(ct,0.55+k*0.1,0.6); it.style.opacity=p; it.style.transform=`translateY(${mix(24,0,p)}px)`; });
+  const kw=CL.card.querySelector('.t .kw'); kw.style.color=mixHex('#570861','#DD6F4D',prog(ct,1.1,0.4));
+  // botón: latido suave una vez que está todo en pantalla
+  const pb=prog(ct,2.0,0.4); CL.btn.style.transform=`scale(${1+0.035*Math.sin((ct-2)*3.2)*pb})`;
+}
+
+window.FRAMES=FRAMES; window.FPS=FPS;
+window.setup=async()=>{ await document.fonts.ready;
+  await Promise.all(['500 10px Poppins','600 10px Poppins','700 10px Poppins','italic 700 10px Poppins'].map(x=>document.fonts.load(x)));
+  build(); draw(0); };
+window.drawFrame=i=>draw(i/FPS);
+</script>
+</body>
+</html>
