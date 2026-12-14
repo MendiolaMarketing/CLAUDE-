@@ -237,7 +237,7 @@ function draw(t){
   const pb=prog(ct,2.0,0.4); CL.btn.style.transform=`scale(${1+0.035*Math.sin((ct-2)*3.2)*pb})`;
 }
 
-window.FPS=FPS;
+window.FPS=FPS; window.__BEATS=BEATS;
 window.setup=async()=>{
   const name=new URLSearchParams(location.search).get('v')||'secuencia-01';
   await new Promise((ok,err)=>{const sc=document.createElement('script');sc.src=`videos/${name}.js`;sc.onload=ok;sc.onerror=()=>err(new Error('no existe videos/'+name+'.js'));document.head.appendChild(sc);});
