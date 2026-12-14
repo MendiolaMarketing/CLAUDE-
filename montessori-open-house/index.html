@@ -17,6 +17,17 @@ html,body{margin:0;width:1080px;height:1920px;overflow:hidden;background:transpa
   font-weight:700;line-height:1.12;letter-spacing:-0.01em;color:#fff;white-space:nowrap}
 .line>span{display:inline-block}
 .kw{font-style:italic}
+/* variantes de frase (b.style): ink = morado sin placa sobre fondos claros; plain = blanco sin placa con sombra suave;
+   card = tarjeta crema; la de por omisión es la placa de color (ribbon) */
+.block.al-center{text-align:center} .block.al-right{text-align:right}
+.block.al-center .line{margin-left:auto;margin-right:auto} .block.al-right .line{margin-left:auto}
+.block.al-center .dashes{justify-content:center} .block.al-right .dashes{justify-content:flex-end}
+.block.s-ink .line,.block.s-plain .line,.block.s-card .line{padding:0 4px;margin-top:2px;border-radius:0}
+.block.s-ink .line{color:#570861;text-shadow:0 0 22px rgba(255,246,236,.95),0 0 6px rgba(255,246,236,.8)}
+.block.s-plain .line{color:#fff;text-shadow:0 4px 30px rgba(40,4,45,.7),0 2px 10px rgba(40,4,45,.45),0 1px 3px rgba(40,4,45,.5)}
+.block.s-card{width:auto;background:#FFF6EC;border-radius:44px;padding:36px 48px 40px;box-sizing:border-box}
+.block.s-card .line{color:#570861}
+.w{display:inline-block;white-space:pre}
 .decor{position:absolute;left:0;top:0;overflow:visible}
 /* cierre */
 #logo{position:absolute;left:50%;top:250px;width:440px;margin-left:-220px;color:#FFF6EC}
@@ -73,7 +84,7 @@ const DECOR = {
       const steps=[], ang=90;   // fila de huellas caminando hacia la derecha, a la altura de los guiones
       for(let k=0;k<5;k++){
         const left=k%2===0, side=left?-1:1;
-        const x=380+k*62, y=r.top+2+side*11;
+        const x=(r.x??r.dashRight+56)+k*62, y=(r.y??r.dashTop+7)-5+side*11;
         const g=el('g',{},svg);
         const foot=el('g',{transform:`rotate(${ang}) scale(${left?-1:1},1)`},g);
         el('path',{d:'M2,-24 C14,-24 17,-6 14,10 C11,26 6,34 -1,34 C-11,34 -14,22 -13,8 C-12,-8 -10,-24 2,-24Z',fill:C.crema},foot);
@@ -88,9 +99,9 @@ const DECOR = {
   torre:{ // torre rosa: cubos graduados que se apilan
     build(svg,r){
       const sizes=[92,78,64,50,36,24], cols=[C.crema,C.durazno,C.crema,C.durazno,C.crema,C.durazno];
-      let y=r.top-28; const cubes=[];
+      let y=r.y??r.top-28; const cubes=[];
       sizes.forEach((s,k)=>{ y-=s; const g=el('g',{},svg);
-        el('rect',{x:-s/2,y:0,width:s,height:s,rx:Math.max(5,s*0.12),fill:cols[k]},g); cubes.push({g,x:880,y}); y-=4; });
+        el('rect',{x:-s/2,y:0,width:s,height:s,rx:Math.max(5,s*0.12),fill:cols[k]},g); cubes.push({g,x:r.x??880,y}); y-=4; });
       return {cubes};
     },
     draw(d,f){ d.cubes.forEach((c,k)=>{ const t=prog(f,6+k*3,8);
@@ -98,7 +109,7 @@ const DECOR = {
   },
   globo:{ // globo terráqueo Montessori que gira despacio + destellos
     build(svg,r){
-      const cx=850, cy=r.top-150, R=88;
+      const cx=r.x??850, cy=r.y??r.top-150, R=88;
       const root=el('g',{},svg), defs=el('defs',{},svg);
       const clip=el('clipPath',{id:'gclip'},defs); el('circle',{cx:0,cy:0,r:R},clip);
       el('path',{d:`M${-R-16},14 A${R+16},${R+16} 0 0 0 ${R*0.55},${R+6}`,fill:'none',stroke:C.crema,'stroke-width':8,'stroke-linecap':'round',transform:'rotate(-20)'},root);
@@ -129,25 +140,44 @@ const BEATS=[]; let CL;
 function build(){
   const stage=document.getElementById('stage');
   for(const sec of SECTIONS) sec.beats.forEach((b,bi)=>{
-    const block=div('block',stage);
-    if(b.bottom) block.style.bottom=b.bottom+'px';   // subir/bajar el texto si tapa algo en la toma
+    // opciones por frase: style (ribbon|ink|plain|card), align (left|center|right), top o bottom (px),
+    // left y width del bloque (px), size (px). Una línea puede ser {t:[...], size} para cambiar su tamaño.
+    const style=b.style||'ribbon', align=b.align||'left';
+    const block=div(`block s-${style} al-${align}`,stage);
+    if(b.top!=null){block.style.top=b.top+'px';block.style.bottom='auto';}
+    else if(b.bottom) block.style.bottom=b.bottom+'px';   // subir/bajar el texto si tapa algo en la toma
+    if(b.left!=null) block.style.left=b.left+'px';
+    const maxW=b.width||904;
+    if(b.width) block.style.width=b.width+'px';
     const dashes=div('dashes',block);
-    const dashEls=sec.dashes.map(c=>{const d=div('dash',dashes);d.style.background=c;return d;});
-    const lineEls=[], kwEls=[];
-    for(const parts of b.lines){
-      const ln=div('line',block); ln.style.background=sec.bg;
+    // sobre la tarjeta crema, los guiones van en azul · verde · naranja (un guion nunca repite el color del fondo)
+    const dashEls=(style==='card'?[C.azul,C.verde,C.naranja]:sec.dashes).map(c=>{const d=div('dash',dashes);d.style.background=c;return d;});
+    const lineEls=[], kwEls=[], words=[];
+    for(const L of b.lines){
+      const parts=Array.isArray(L)?L:L.t;
+      const ln=div('line',block); if(style==='ribbon') ln.style.background=sec.bg;
       const inner=document.createElement('span');
       for(const p of parts){ const s=document.createElement('span');
-        if(Array.isArray(p)){s.textContent=p[0];s.className=p[1];kwEls.push(s);} else s.textContent=p; inner.appendChild(s); }
-      ln.appendChild(inner); lineEls.push({ln,inner});
+        const text=Array.isArray(p)?p[0]:p;
+        if(Array.isArray(p)){s.className=p[1];kwEls.push(s);}
+        if(style==='ribbon') s.textContent=text;
+        else text.split(/(?<= )/).forEach(w=>{const ws=document.createElement('span');ws.className='w';ws.textContent=w;s.appendChild(ws);words.push(ws);});
+        inner.appendChild(s); }
+      ln.appendChild(inner); lineEls.push({ln,inner,own:L.size});
     }
-    // tamaño: 74px, se reduce si alguna línea no cabe en 904px
-    let size=74; const fit=()=>lineEls.forEach(({ln})=>ln.style.fontSize=size+'px'); fit();
-    while(size>56 && Math.max(...lineEls.map(({ln})=>ln.offsetWidth))>904){size-=2;fit();}
+    // tamaño: 74px (o b.size), se reduce si alguna línea no cabe en el ancho
+    let size=b.size||74; const fit=()=>lineEls.forEach(({ln,own})=>ln.style.fontSize=(own?own*size/(b.size||74):size)+'px'); fit();
+    while(size>40 && Math.max(...lineEls.map(({ln})=>ln.offsetWidth))>maxW-(style==='card'?96:0)){size-=2;fit();}
+    if(style==='card'){ block.style.width='max-content'; block.style.maxWidth=maxW+'px';
+      if(align==='center') block.style.left=(b.left??(540-block.offsetWidth/2))+'px';
+      if(align==='right') block.style.left=((b.left??88)+maxW-block.offsetWidth)+'px'; }
+    const fg=style==='ink'||style==='card'?C.morado:'#FFFFFF';
+    const accent=b.accent||(style==='ink'||style==='card'?C.naranja:sec.accent);
     let decor=null;
     if(b.decor){ const svg=el('svg',{width:1080,height:1920,class:'decor'}); stage.appendChild(svg);
-      decor={svg,kind:b.decor,d:DECOR[b.decor].build(svg,block.getBoundingClientRect())}; }
-    BEATS.push({...b,sec,first:bi===0,block,dashEls,lineEls,kwEls,decor});
+      const r=block.getBoundingClientRect(), dr=dashes.getBoundingClientRect();
+      decor={svg,kind:b.decor,d:DECOR[b.decor].build(svg,{top:r.top,left:r.left,right:r.right,bottom:r.bottom,dashRight:dr.right,dashTop:dr.top,x:b.decorX,y:b.decorY})}; }
+    BEATS.push({...b,style,sec,first:bi===0,block,dashEls,lineEls,kwEls,words,fg,accent,decor});
   });
   // cierre: logo en una tinta crema sobre el cielo + tarjeta crema con los datos
   const logo=div('',stage); logo.id='logo';
@@ -175,13 +205,20 @@ function draw(t){
     B.block.style.opacity=out; B.block.style.transform=`translateY(${mix(-10,0,out)}px)`;
     // guiones: crecen al inicio de cada sección; en las siguientes frases ya están puestos
     B.dashEls.forEach((d,k)=>{ const p=B.first?prog(lt,0.06+k*0.08,0.25):1; d.style.width=(66*p)+'px'; });
-    B.lineEls.forEach(({ln,inner},k)=>{
+    if(B.style==='ribbon') B.lineEls.forEach(({ln,inner},k)=>{
       const p=prog(lt,k*0.09,0.34), pi=prog(lt,k*0.09+0.06,0.3);
       ln.style.clipPath=`inset(0 ${(1-p)*100}% 0 0 round 30px)`;
       ln.style.transform=`translateY(${mix(24,0,p)}px)`; ln.style.opacity=clamp(p*3);
       inner.style.transform=`translateY(${mix(22,0,pi)}px)`; inner.style.opacity=pi;
     });
-    const pk=prog(lt,0.38,0.28); B.kwEls.forEach(k=>k.style.color=mixHex('#FFFFFF',B.sec.accent,pk));
+    else {   // sin placa: las palabras aparecen una por una
+      const d0=B.style==='card'?0.16:0.04;
+      if(B.style==='card'){ const pc=prog(lt,0,0.4); B.block.style.opacity=clamp(pc*2)*out;
+        B.block.style.transform=`translateY(${mix(30,0,pc)+mix(-10,0,out)}px) scale(${mix(0.96,1,pc)})`; }
+      const step=Math.min(0.05,0.5/B.words.length);
+      B.words.forEach((w,i)=>{ const p=prog(lt,d0+i*step,0.38); w.style.opacity=p; w.style.transform=`translateY(${mix(26,0,p)}px)`; });
+    }
+    const pk=prog(lt,0.42,0.3); B.kwEls.forEach(k=>k.style.color=mixHex(B.fg,B.accent,pk));
     if(B.decor){ DECOR[B.decor.kind].draw(B.decor.d,lt*30);
       B.decor.svg.style.opacity=out; B.decor.svg.style.transform=`translateY(${Math.sin(lt*2.5)*4*prog(lt,0.7,0.5)}px)`; }
   }
