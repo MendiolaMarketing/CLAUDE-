@@ -22,12 +22,16 @@ html,body{margin:0;width:1080px;height:1920px;overflow:hidden;background:transpa
 .block.al-center{text-align:center} .block.al-right{text-align:right}
 .block.al-center .line{margin-left:auto;margin-right:auto} .block.al-right .line{margin-left:auto}
 .block.al-center .dashes{justify-content:center} .block.al-right .dashes{justify-content:flex-end}
-.block.s-ink .line,.block.s-plain .line,.block.s-card .line{padding:0 4px;margin-top:2px;border-radius:0}
+.block.s-ink .line,.block.s-plain .line,.block.s-card .line,.block.s-stroke .line,.block.s-inkstroke .line{padding:0 4px;margin-top:2px;border-radius:0}
 .block.s-ink .line{color:#570861;text-shadow:0 0 22px rgba(255,246,236,.95),0 0 6px rgba(255,246,236,.8)}
 .block.s-plain .line{color:#fff;text-shadow:0 4px 30px rgba(40,4,45,.7),0 2px 10px rgba(40,4,45,.45),0 1px 3px rgba(40,4,45,.5)}
 .block.s-card{width:auto;background:#FFF6EC;border-radius:44px;padding:36px 48px 40px;box-sizing:border-box}
 .block.s-card .line{color:#570861}
 .w{display:inline-block;white-space:pre}
+/* sin placa con delineado: blanco con contorno morado, o morado con contorno crema (para fondos claros) */
+.block.s-stroke .line,.block.s-inkstroke .line{paint-order:stroke fill;-webkit-text-stroke:11px #570861;color:#fff;
+  text-shadow:0 6px 24px rgba(40,4,45,.45)}
+.block.s-inkstroke .line{-webkit-text-stroke-color:#FFF6EC;color:#570861;text-shadow:0 4px 22px rgba(255,246,236,.6)}
 .decor{position:absolute;left:0;top:0;overflow:visible}
 /* cierre */
 #logo{position:absolute;left:50%;top:250px;width:440px;margin-left:-220px;color:#FFF6EC}
@@ -155,6 +159,7 @@ function build(){
     const lineEls=[], kwEls=[], words=[];
     for(const L of b.lines){
       const parts=Array.isArray(L)?L:L.t;
+      if(L.at!=null) words.push({at:L.at-b.in});
       const ln=div('line',block); if(style==='ribbon') ln.style.background=sec.bg;
       const inner=document.createElement('span');
       for(const p of parts){ const s=document.createElement('span');
@@ -171,8 +176,9 @@ function build(){
     if(style==='card'){ block.style.width='max-content'; block.style.maxWidth=maxW+'px';
       if(align==='center') block.style.left=(b.left??(540-block.offsetWidth/2))+'px';
       if(align==='right') block.style.left=((b.left??88)+maxW-block.offsetWidth)+'px'; }
-    const fg=style==='ink'||style==='card'?C.morado:'#FFFFFF';
-    const accent=b.accent||(style==='ink'||style==='card'?C.naranja:sec.accent);
+    const light=style==='ink'||style==='card'||style==='inkstroke';
+    const fg=light?C.morado:'#FFFFFF';
+    const accent=b.accent||(light?C.naranja:style==='stroke'?C.durazno:sec.accent);
     let decor=null;
     if(b.decor){ const svg=el('svg',{width:1080,height:1920,class:'decor'}); stage.appendChild(svg);
       const r=block.getBoundingClientRect(), dr=dashes.getBoundingClientRect();
@@ -215,13 +221,18 @@ function draw(t){
       const d0=B.style==='card'?0.16:0.04;
       if(B.style==='card'){ const pc=prog(lt,0,0.4); B.block.style.opacity=clamp(pc*2)*out;
         B.block.style.transform=`translateY(${mix(30,0,pc)+mix(-10,0,out)}px) scale(${mix(0.96,1,pc)})`; }
-      const step=Math.min(0.05,0.5/B.words.length);
-      B.words.forEach((w,i)=>{ const p=prog(lt,d0+i*step,0.38); w.style.opacity=p; w.style.transform=`translateY(${mix(26,0,p)}px)`; });
+      // una línea con `at` espera a ese momento (sincronía con la voz); si no, las palabras siguen en cadena
+      const real=B.words.filter(w=>w.at==null), step=Math.min(0.05,0.5/real.length);
+      let base=d0, k=0;
+      B.words.forEach(w=>{ if(w.at!=null){ base=w.at; k=0; return; }
+        const p=prog(lt,base+k*step,0.38); k++; w.style.opacity=p; w.style.transform=`translateY(${mix(26,0,p)}px)`; });
     }
     const pk=prog(lt,0.42,0.3); B.kwEls.forEach(k=>k.style.color=mixHex(B.fg,B.accent,pk));
     if(B.decor){ DECOR[B.decor.kind].draw(B.decor.d,lt*30);
       B.decor.svg.style.opacity=out; B.decor.svg.style.transform=`translateY(${Math.sin(lt*2.5)*4*prog(lt,0.7,0.5)}px)`; }
   }
+  // fundido a negro al final del video (si el video lo tiene)
+  if(VIDEO.fadeOut) document.getElementById('stage').style.opacity=1-prog(t,VIDEO.fadeOut[0],VIDEO.fadeOut[1]-VIDEO.fadeOut[0]);
   // cierre
   const ct=t-CLOSE, show=ct>=0;
   CL.logo.style.display=CL.card.style.display=show?'block':'none';
